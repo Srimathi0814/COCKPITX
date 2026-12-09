@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  calculateRemainingFuelLiters,
+  calculateEstimatedRangeKm,
+  formatConsumption,
+} from '../utils/rangeCalculator.js';
+import {
+  AlertCategories,
+  AlertSeverities,
+  createAlertRecord,
+  shouldCreateAlert,
+  evaluateTelemetryConditions,
+} from '../utils/alertManager.js';
+import { validateThresholdSettings, DefaultThresholds, DefaultVehicleProfile } from '../constants/Thresholds.js';
+import { checkRangeSufficiency } from '../services/JourneyService.js';
+import SimulationService, { SimulationScenarios } from '../services/SimulationService.js';
+import { deriveVehicleMetrics, createEmptyTelemetry } from '../services/VehicleDataService.js';
+import { DataSourceStatus } from '../constants/BLEConfig.js';
+
+test('rangeCalculator computes remaining fuel and estimated range accurately', () => {
+  assert.equal(calculateRemainingFuelLiters(50, 50), 25);
+  assert.equal(calculateRemainingFuelLiters(50, 0), 0);
+  assert.equal(calculateRemainingFuelLiters(0, 50), null);
+  assert.equal(calculateRemainingFuelLiters(50, -10), null);
+  assert.equal(calculateRemainingFuelLiters(50, NaN), null);
+
+  const range = calculateEstimatedRangeKm({
+    tankCapacityLiters: 50,
+    fuelPercent: 68,
+    avgConsumptionLPer100Km: 8.5,
+  });
+  // 50 * 0.68 = 34 L; 34 / 8.5 * 100 = 400 km
+  assert.equal(range.remainingFuelLiters, 34);
+  assert.equal(range.estimatedRangeKm, 400);
+  assert.equal(range.usedFallbackBaseline, false);
+  assert.equal(range.isEstimate, true);
+
+  const fallbackRange = calculateEstimatedRangeKm({
+    tankCapacityLiters: 50,
+    fuelPercent: 50,
+    avgConsumptionLPer100Km: null,
+    fallbackConsumptionLPer100Km: 10,
+  });
+  assert.equal(fallbackRange.estimatedRangeKm, 250);
+  assert.equal(fallbackRange.usedFallbackBaseline, true);
+
+  assert.equal(formatConsumption(8.5), '8.5 L/100 km');
+  assert.equal(formatConsumption(0), '-- L/100 km');
+});
+
+test('validateThresholdSettings enforces safe bounds and ordering', () => {
+  const valid = validateThresholdSettings(DefaultThresholds, DefaultVehicleProfile);
+  assert.equal(valid.valid, true);
+
+  const invalidOrder = validateThresholdSettings(
+    { lowFuelPercent: 10, criticalFuelPercent: 15, lowBatteryVoltage: 11.5 },
+    DefaultVehicleProfile
+  );
+  assert.equal(invalidOrder.valid, false);
+
+  const invalidTank = validateThresholdSettings(DefaultThresholds, { tankCapacity: 2 });
+  assert.equal(invalidTank.valid, false);
+});
+
+test('alertManager deduplicates unchanged conditions and evaluates telemetry', () => {
+  const existing = [
+    createAlertRecord({
+      category: AlertCategories.FUEL,
+      title: 'Fuel Low',
+      description: 'Fuel low',
+      severity: AlertSeverities.WARNING,
+      conditionKey: 'LOW_FUEL',
+    }),
+  ];
+
+  // Unresolved alert with same conditionKey must be blocked
+  assert.equal(shouldCreateAlert(existing, 'LOW_FUEL'), false);
+
+  // Different conditionKey is allowed
+  assert.equal(shouldCreateAlert(existing, 'LOW_BATTERY'), true);
+
+  // Critical fuel and low battery evaluation
+  const generated = evaluateTelemetryConditions({
+    telemetry: {
+      fuelLevel: 6,
+      batteryVoltage: 11.1,
+      speed: 40,
+      temperature: 70,
+      isSimulated: true,
+      source: DataSourceStatus.SIMULATION,
+    },
+    thresholds: DefaultThresholds,
+    existingAlerts: [],
+    locationLabel: 'Main Road',
+  });
+
+  assert.equal(generated.length, 2);
+  assert.equal(generated[0].category, AlertCategories.FUEL);
+  assert.equal(generated[0].severity, AlertSeverities.CRITICAL);
+  assert.equal(generated[1].category, AlertCategories.BATTERY);
+});
+
+test('JourneyService checks range sufficiency with clear refuel warnings', () => {
+  const insufficient = checkRangeSufficiency({
+    estimatedRangeKm: 60,
+    destinationDistanceKm: 85,
+  });
+  assert.equal(insufficient.sufficient, false);
+  assert.match(insufficient.warningMessage, /85 km away.*60 km/i);
+
+  const sufficient = checkRangeSufficiency({
+    estimatedRangeKm: 320,
+    destinationDistanceKm: 45,
+  });
+  assert.equal(sufficient.sufficient, true);
+  assert.equal(sufficient.warningMessage, null);
+});
+
+test('SimulationService covers all 13 scenarios without mixing hardware status', () => {
+  assert.equal(Object.keys(SimulationScenarios).length, 13);
+
+  SimulationService.applyScenario('CRITICAL_FUEL');
+  let snap = SimulationService.getSnapshot();
+  assert.equal(snap.telemetry.fuelLevel, 6);
+  assert.equal(snap.telemetry.isSimulated, true);
+  assert.equal(snap.telemetry.source, DataSourceStatus.SIMULATION);
+
+  SimulationService.applyScenario('LOW_BATTERY');
+  snap = SimulationService.getSnapshot();
+  assert.equal(snap.telemetry.batteryVoltage, 11.2);
+
+  const sosOutcome = SimulationService.applyScenario('ACCIDENT_ALERT');
+  assert.equal(sosOutcome.action, 'TRIGGER_SOS_DEMO');
+
+  const theftOutcome = SimulationService.applyScenario('FUEL_THEFT_ALERT');
+  assert.equal(theftOutcome.action, 'TRIGGER_FUEL_THEFT_DEMO');
+});
+
+test('VehicleDataService handles disconnected empty telemetry safely', () => {
+  const empty = createEmptyTelemetry(DataSourceStatus.DISCONNECTED);
+  const derived = deriveVehicleMetrics(empty);
+  assert.equal(derived.fuelStatus, 'unavailable');
+  assert.equal(derived.batteryCondition, 'Unavailable');
+  assert.equal(derived.rangeInfo.estimatedRangeKm, null);
+});

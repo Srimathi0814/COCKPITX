@@ -1,0 +1,64 @@
+{
+  "expo": {
+    "name": "COCKPITX",
+    "slug": "cockpitx",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#090B0F",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.visteon.cockpitx",
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "COCKPITX uses Bluetooth Low Energy to connect to your ESP32 vehicle telemetry module.",
+        "NSBluetoothPeripheralUsageDescription": "COCKPITX communicates with your ESP32 vehicle module over Bluetooth Low Energy.",
+        "NSLocationWhenInUseUsageDescription": "COCKPITX uses your location for turn-by-turn navigation, nearby fuel stations, and emergency SOS coordinates."
+      }
+    },
+    "android": {
+      "package": "com.visteon.cockpitx",
+      "adaptiveIcon": {
+        "backgroundColor": "#090B0F",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "modes": ["central"],
+          "bluetoothAlwaysPermission": "Allow COCKPITX to connect to your ESP32 vehicle module via Bluetooth."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow COCKPITX to access your location for navigation, nearby fuel stations, and emergency SOS."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF914D"
+        }
+      ]
+    ]
+  }
+}
