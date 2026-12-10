@@ -2,6 +2,8 @@ import React, { useRef } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Fuel, MapPin, Navigation } from 'lucide-react-native';
 import Colors, { Radii, Spacing } from '../constants/Colors';
+import Constants from 'expo-constants';
+import AndroidStreetMap from './AndroidStreetMap';
 
 let MapView = null;
 let Marker = null;
@@ -46,6 +48,21 @@ export function NavigationMap({
     latitude: 11.0168,
     longitude: 76.9558,
   };
+
+  if (Platform.OS === 'android' && !Constants.expoConfig?.extra?.androidGoogleMapsEnabled) {
+    return (
+      <AndroidStreetMap
+        currentLocation={currentLocation}
+        destination={destination}
+        routeCoordinates={routeCoordinates}
+        fuelStations={fuelStations}
+        onSelectStation={onSelectStation}
+        interactive={interactive}
+        height={height}
+        mapRefExternal={mapRefExternal}
+      />
+    );
+  }
 
   if (!MapView) {
     return (

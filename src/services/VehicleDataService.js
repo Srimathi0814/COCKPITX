@@ -60,7 +60,9 @@ export function deriveVehicleMetrics(telemetry, settings = DefaultSettings) {
   let batteryCondition = 'Unavailable';
   let isLowBattery = false;
   if (Number.isFinite(batteryVoltage)) {
-    if (batteryVoltage <= thresholds.lowBatteryVoltage) {
+    if (telemetry.batteryPack) {
+      batteryCondition = 'Pack Voltage';
+    } else if (batteryVoltage <= thresholds.lowBatteryVoltage) {
       batteryCondition = 'Low Voltage';
       isLowBattery = true;
     } else if (batteryVoltage >= 13.4) {

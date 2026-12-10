@@ -53,7 +53,8 @@ export function EnergyScreen({ navigation }) {
     dataPointColor: Colors.accentOrange,
   }));
 
-  const voltageChartData = voltageHistory.map((pt) => ({
+  const batteryPack = Boolean(telemetry?.batteryPack);
+  const voltageChartData = voltageHistory.filter((pt) => Boolean(pt.batteryPack) === batteryPack).map((pt) => ({
     value: Number(pt.value),
     label: pt.label,
     dataPointColor: Colors.successGreen,
@@ -150,9 +151,9 @@ export function EnergyScreen({ navigation }) {
         {/* Avg Consumption & Range Prediction */}
         <RangeCard rangeInfo={derived.rangeInfo} fuelPercent={telemetry?.fuelLevel} />
 
-        {/* 12V Vehicle Battery Monitoring (strictly never called EV battery) */}
         <View style={styles.sectionSpacer}>
           <BatteryCard
+            batteryPack={batteryPack}
             voltage={telemetry?.batteryVoltage}
             condition={derived.batteryCondition}
             isLowBattery={derived.isLowBattery}
@@ -165,7 +166,7 @@ export function EnergyScreen({ navigation }) {
         {/* Historical Voltage Graph */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>12V Voltage History</Text>
+            <Text style={styles.cardTitle}>{batteryPack ? 'Pack Voltage History' : '12V Voltage History'}</Text>
             <Text style={styles.cardSub}>
               {Number.isFinite(telemetry?.batteryVoltage)
                 ? `${telemetry.batteryVoltage.toFixed(1)} V`
@@ -179,7 +180,7 @@ export function EnergyScreen({ navigation }) {
                 data={voltageChartData}
                 width={CHART_WIDTH}
                 height={120}
-                maxValue={16}
+                maxValue={batteryPack ? 600 : 16}
                 noOfSections={3}
                 color={Colors.successGreen}
                 thickness={2.2}
@@ -200,7 +201,7 @@ export function EnergyScreen({ navigation }) {
           ) : (
             <View style={styles.emptyChart}>
               <Text style={styles.emptyChartText}>
-                Waiting for 12V voltage samples...
+                {batteryPack ? 'Waiting for pack voltage samples...' : 'Waiting for 12V voltage samples...'}
               </Text>
             </View>
           )}

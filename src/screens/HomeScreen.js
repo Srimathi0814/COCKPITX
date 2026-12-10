@@ -114,6 +114,7 @@ export function HomeScreen({ navigation }) {
         {/* Battery & Temperature Row */}
         <View style={styles.pairRow}>
           <BatteryCard
+            batteryPack={telemetry?.batteryPack}
             compact
             voltage={telemetry?.batteryVoltage}
             condition={derived.batteryCondition}

@@ -5,6 +5,11 @@ const USER_AGENT_HEADERS = {
   Accept: 'application/json',
 };
 
+const FUEL_STATION_ENDPOINTS = [
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.vk.com/osm/tools/overpass/api/interpreter',
+];
+
 export function haversineDistanceKm(lat1, lon1, lat2, lon2) {
   const toRad = (deg) => (deg * Math.PI) / 180;
   const R = 6371;
@@ -221,58 +226,65 @@ export const LocationService = {
    * Finds real nearby fuel stations via OpenStreetMap Overpass API.
    */
   async fetchNearbyFuelStations(coords, radiusMeters = 6000) {
-    if (!coords) {
-      return { ok: false, stations: [], error: 'GPS coordinates unavailable.' };
+    if (!Number.isFinite(coords?.latitude) || !Number.isFinite(coords?.longitude)) {
+      return { ok: false, stations: [], error: 'Allow location access to find nearby fuel stations.' };
     }
 
-    const query = `[out:json][timeout:10];(node["amenity"="fuel"](around:${radiusMeters},${coords.latitude},${coords.longitude});way["amenity"="fuel"](around:${radiusMeters},${coords.latitude},${coords.longitude}););out center 12;`;
+    const latitude = coords.latitude.toFixed(3);
+    const longitude = coords.longitude.toFixed(3);
+    const query = `[out:json][timeout:10];nwr["amenity"="fuel"](around:${radiusMeters + 100},${latitude},${longitude});out center;`;
+    let elements;
 
-    try {
-      const res = await fetch('https://overpass-api.de/api/interpreter', {
-        method: 'POST',
-        headers: {
-          ...USER_AGENT_HEADERS,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: `data=${encodeURIComponent(query)}`,
-      });
-
-      if (!res.ok) {
-        return { ok: false, stations: [], error: `Fuel station lookup error (HTTP ${res.status}).` };
+    for (const endpoint of FUEL_STATION_ENDPOINTS) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetch(`${endpoint}?data=${encodeURIComponent(query)}`, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (!Array.isArray(json?.elements) || json.remark) continue;
+        elements = json.elements;
+        break;
+      } catch {
+        // Try the second Overpass instance after a connection or response failure.
+      } finally {
+        clearTimeout(timeout);
       }
+    }
 
-      const json = await res.json();
-      const elements = Array.isArray(json?.elements) ? json.elements : [];
-
-      const stations = elements
-        .map((el) => {
-          const lat = el.lat ?? el.center?.lat;
-          const lon = el.lon ?? el.center?.lon;
-          if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-          const distanceKm = haversineDistanceKm(coords.latitude, coords.longitude, lat, lon);
-          return {
-            id: `osm-fuel-${el.id}`,
-            name: el.tags?.name || el.tags?.brand || 'Fuel Station',
-            brand: el.tags?.brand || null,
-            address: [el.tags?.['addr:street'], el.tags?.['addr:city']].filter(Boolean).join(', ') || 'Nearby station',
-            latitude: lat,
-            longitude: lon,
-            distanceKm,
-          };
-        })
-        .filter(Boolean)
-        .sort((a, b) => a.distanceKm - b.distanceKm)
-        .slice(0, 10);
-
-      return { ok: true, stations };
-    } catch (_err) {
+    if (!elements) {
       return {
         ok: false,
         stations: [],
-        offline: true,
-        error: 'Nearby fuel station search requires internet access.',
+        error: 'Fuel station lookup is unavailable. Check your internet connection and try again.',
       };
     }
+
+    const stations = elements
+      .map((el) => {
+        const lat = el.lat ?? el.center?.lat;
+        const lon = el.lon ?? el.center?.lon;
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+        const distanceKm = haversineDistanceKm(coords.latitude, coords.longitude, lat, lon);
+        if (distanceKm * 1000 > radiusMeters) return null;
+        return {
+          id: `osm-fuel-${el.type}-${el.id}`,
+          name: el.tags?.name || el.tags?.brand || 'Fuel Station',
+          brand: el.tags?.brand || null,
+          address: [el.tags?.['addr:street'], el.tags?.['addr:city']].filter(Boolean).join(', ') || 'Nearby station',
+          latitude: lat,
+          longitude: lon,
+          distanceKm,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.distanceKm - b.distanceKm)
+      .slice(0, 10);
+
+    return { ok: true, stations };
   },
 };
 

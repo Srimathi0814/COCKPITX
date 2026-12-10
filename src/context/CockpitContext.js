@@ -248,7 +248,12 @@ export function CockpitProvider({ children }) {
         }
         if (Number.isFinite(packet.batteryVoltage)) {
           setVoltageHistory((prev) => {
-            const next = [...prev.slice(-23), { label: tsLabel, value: packet.batteryVoltage, timestamp: packet.timestamp }];
+            const next = [...prev.slice(-23), {
+              label: tsLabel,
+              value: packet.batteryVoltage,
+              timestamp: packet.timestamp,
+              batteryPack: Boolean(packet.batteryPack),
+            }];
             StorageService.saveTelemetryHistory({ fuel: fuelHistory, voltage: next });
             return next;
           });

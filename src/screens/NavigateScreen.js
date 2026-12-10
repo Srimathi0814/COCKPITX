@@ -3,6 +3,8 @@ import {
   ActivityIndicator,
   FlatList,
   Keyboard,
+  Linking,
+  Platform,
   StyleSheet,
   Switch,
   Text,
@@ -11,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
 import {
   AlertTriangle,
   CornerUpRight,
@@ -29,6 +32,10 @@ import { useCockpit } from '../context/CockpitContext';
 import LocationService from '../services/LocationService';
 import { formatETA, formatTurnDistance } from '../services/JourneyService';
 import NavigationMap from '../components/NavigationMap';
+
+const EMPTY_ROUTE = [];
+const supportsMapLayers = Platform.OS === 'ios' ||
+  (Platform.OS === 'android' && Constants.expoConfig?.extra?.androidGoogleMapsEnabled);
 
 export function NavigateScreen({ route }) {
   const {
@@ -172,7 +179,7 @@ export function NavigateScreen({ route }) {
         mapRefExternal={mapRef}
         currentLocation={currentLocation}
         destination={activeNavigation?.destination || selectedDest}
-        routeCoordinates={activeNavigation?.coordinates || []}
+        routeCoordinates={activeNavigation?.coordinates || EMPTY_ROUTE}
         fuelStations={nearbyStations}
         mapType={mapType}
         onSelectStation={(station) => handleSelectDestination(station)}
@@ -268,12 +275,14 @@ export function NavigateScreen({ route }) {
         <TouchableOpacity onPress={handleRecenter} style={styles.mapCtrlBtn}>
           <Crosshair size={20} color={Colors.primaryText} />
         </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => setMapType((m) => (m === 'standard' ? 'hybrid' : 'standard'))}
-          style={styles.mapCtrlBtn}
-        >
-          <Layers size={20} color={Colors.primaryText} />
-        </TouchableOpacity>
+        {!!supportsMapLayers && (
+          <TouchableOpacity
+            onPress={() => setMapType((m) => (m === 'standard' ? 'hybrid' : 'standard'))}
+            style={styles.mapCtrlBtn}
+          >
+            <Layers size={20} color={Colors.primaryText} />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Nearby Fuel Stations / Offline Journeys Drawer */}
@@ -288,7 +297,18 @@ export function NavigateScreen({ route }) {
           {stationsLoading ? (
             <ActivityIndicator size="small" color={Colors.accentOrange} style={{ marginVertical: 14 }} />
           ) : stationsError ? (
-            <Text style={styles.drawerError}>{stationsError}</Text>
+            <View>
+              <Text style={styles.drawerError}>{stationsError}</Text>
+              <TouchableOpacity accessibilityRole="button" onPress={() => loadNearbyFuelStations()}>
+                <Text style={styles.drawerEmpty}>Try again</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="link"
+                onPress={() => Linking.openURL('https://www.google.com/maps/search/?api=1&query=fuel+stations').catch(() => {})}
+              >
+                <Text style={styles.drawerEmpty}>Search in Google Maps</Text>
+              </TouchableOpacity>
+            </View>
           ) : nearbyStations.length === 0 ? (
             <Text style={styles.drawerEmpty}>No fuel stations found within 6 km.</Text>
           ) : (

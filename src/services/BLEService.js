@@ -1,5 +1,6 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import { BLEConfig, DataSourceStatus } from '../constants/BLEConfig';
+import { decodeDashboardTelemetry } from '../utils/dashboardTelemetry';
 
 let BleManagerClass = null;
 try {
@@ -77,11 +78,17 @@ export function parseSensorPayload(rawString) {
     return { valid: false, error: 'Empty BLE payload' };
   }
 
+  const frame = rawString.trim();
+  const isDashboardFrame = frame.startsWith('@');
   let parsed;
   try {
-    parsed = JSON.parse(rawString.trim());
+    parsed = isDashboardFrame ? decodeDashboardTelemetry(frame) : JSON.parse(frame);
   } catch (_e) {
     return { valid: false, error: 'Malformed JSON telemetry from ESP32' };
+  }
+
+  if (isDashboardFrame && !parsed) {
+    return { valid: false, error: 'Invalid dashboard telemetry frame' };
   }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -110,7 +117,7 @@ export function parseSensorPayload(rawString) {
   let batteryVoltage = null;
   if (parsed.batteryVoltage !== undefined && parsed.batteryVoltage !== null) {
     const val = Number(parsed.batteryVoltage);
-    if (Number.isFinite(val) && val >= 0 && val <= 32) {
+    if (Number.isFinite(val) && val >= 0 && val <= (isDashboardFrame ? 600 : 32)) {
       batteryVoltage = Number(val.toFixed(2));
       supportedFields.batteryVoltage = true;
     }
@@ -173,6 +180,11 @@ export function parseSensorPayload(rawString) {
     data: {
       fuelLevel,
       batteryVoltage,
+      ...(isDashboardFrame && {
+        batteryPack: true,
+        evMode: parsed.evMode,
+        ignitionOn: parsed.ignitionOn,
+      }),
       speed,
       temperature,
       batteryCurrent,

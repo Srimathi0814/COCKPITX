@@ -114,7 +114,7 @@ export function AlertDetailsScreen({ route, navigation }) {
                 </Text>
               </View>
               <View style={styles.snapItem}>
-                <Text style={styles.snapLabel}>12V Battery</Text>
+                <Text style={styles.snapLabel}>{snap.batteryPack ? 'Battery Pack' : '12V Battery'}</Text>
                 <Text style={styles.snapValue}>
                   {snap.batteryVoltage !== null ? `${snap.batteryVoltage} V` : 'N/A'}
                 </Text>

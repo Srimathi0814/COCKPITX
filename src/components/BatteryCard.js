@@ -5,6 +5,7 @@ import Colors, { Radii, Spacing } from '../constants/Colors';
 
 export function BatteryCard({
   voltage,
+  batteryPack = false,
   condition = 'Unavailable',
   isLowBattery = false,
   current = null,
@@ -24,7 +25,7 @@ export function BatteryCard({
       <View style={styles.compactCard}>
         <Zap size={20} color={isLowBattery ? Colors.criticalRed : Colors.warningYellow} />
         <Text style={styles.compactValue}>{hasVoltage ? `${voltage.toFixed(1)} V` : '-- V'}</Text>
-        <Text style={styles.compactLabel}>12V Battery</Text>
+        <Text style={styles.compactLabel}>{batteryPack ? 'Battery Pack' : '12V Battery'}</Text>
         <Text style={[styles.compactStatus, { color: accent }]}>{condition}</Text>
       </View>
     );
@@ -33,7 +34,7 @@ export function BatteryCard({
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <Text style={styles.title}>12V Vehicle Battery</Text>
+        <Text style={styles.title}>{batteryPack ? 'Vehicle Battery Pack' : '12V Vehicle Battery'}</Text>
         <View style={[styles.badge, { backgroundColor: `${accent}1F`, borderColor: `${accent}55` }]}>
           <Text style={[styles.badgeText, { color: accent }]}>{condition}</Text>
         </View>

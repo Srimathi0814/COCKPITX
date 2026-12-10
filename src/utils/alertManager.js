@@ -84,6 +84,7 @@ export function evaluateTelemetryConditions({
   const snapshot = {
     fuelLevel: Number.isFinite(fuel) ? fuel : null,
     batteryVoltage: Number.isFinite(voltage) ? voltage : null,
+    ...(telemetry.batteryPack && { batteryPack: true }),
     speed: Number.isFinite(telemetry.speed) ? telemetry.speed : null,
     temperature: Number.isFinite(telemetry.temperature) ? telemetry.temperature : null,
     source: telemetry.source || 'UNKNOWN',
@@ -125,7 +126,7 @@ export function evaluateTelemetryConditions({
     }
   }
 
-  if (Number.isFinite(voltage) && thresholds) {
+  if (Number.isFinite(voltage) && thresholds && !telemetry.batteryPack) {
     if (voltage <= thresholds.lowBatteryVoltage) {
       if (shouldCreateAlert(existingAlerts, 'LOW_BATTERY')) {
         generated.push(

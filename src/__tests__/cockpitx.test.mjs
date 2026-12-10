@@ -18,6 +18,26 @@ import { checkRangeSufficiency } from '../services/JourneyService.js';
 import SimulationService, { SimulationScenarios } from '../services/SimulationService.js';
 import { deriveVehicleMetrics, createEmptyTelemetry } from '../services/VehicleDataService.js';
 import { DataSourceStatus } from '../constants/BLEConfig.js';
+import { decodeDashboardTelemetry } from '../utils/dashboardTelemetry.js';
+
+test('dashboard BLE frames preserve pack voltage and reject invalid samples', () => {
+  const packet = decodeDashboardTelemetry('@200,1000,4200,7');
+  assert.deepEqual(packet, {
+    speed: 200,
+    fuelLevel: 100,
+    batteryVoltage: 420,
+    batteryPack: true,
+    fuelTheftAlert: true,
+    evMode: true,
+    ignitionOn: true,
+  });
+  assert.equal(deriveVehicleMetrics(packet).batteryCondition, 'Pack Voltage');
+  assert.equal(decodeDashboardTelemetry('@201,1000,4200,7'), null);
+  assert.equal(decodeDashboardTelemetry('@200,1001,4200,7'), null);
+  assert.equal(decodeDashboardTelemetry('@200,1000,6001,7'), null);
+  assert.equal(decodeDashboardTelemetry('@200,1000,4200,8'), null);
+  assert.equal(decodeDashboardTelemetry('@200,1000,4200'), null);
+});
 
 test('rangeCalculator computes remaining fuel and estimated range accurately', () => {
   assert.equal(calculateRemainingFuelLiters(50, 50), 25);
