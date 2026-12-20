@@ -39,6 +39,7 @@ export function FuelGauge({
   fuelPercent,
   fuelStatus = 'normal', // 'normal' | 'low' | 'critical' | 'unavailable'
   estimatedRangeKm = null,
+  rangeMode,
   remainingLiters = null,
   tankCapacity = 50,
 }) {
@@ -152,7 +153,7 @@ export function FuelGauge({
           {estimatedRangeKm !== null ? `${estimatedRangeKm} km` : '-- km'}
         </Text>
       </View>
-      <Text style={styles.rangeSubtitle}>Estimated Range</Text>
+      <Text style={styles.rangeSubtitle}>{rangeMode === 'ev' ? 'Estimated EV Range' : 'Estimated Range'}</Text>
     </View>
   );
 }

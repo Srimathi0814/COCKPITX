@@ -702,9 +702,10 @@ export function CockpitProvider({ children }) {
     (destinationDistanceKm) =>
       JourneyService.checkRangeSufficiency({
         estimatedRangeKm: derived.rangeInfo.estimatedRangeKm,
+        rangeMode: derived.rangeInfo.rangeMode,
         destinationDistanceKm,
       }),
-    [derived.rangeInfo.estimatedRangeKm]
+    [derived.rangeInfo.estimatedRangeKm, derived.rangeInfo.rangeMode]
   );
 
   const value = useMemo(

@@ -1,4 +1,13 @@
-export function checkRangeSufficiency({ estimatedRangeKm, destinationDistanceKm }) {
+export function getGoogleMapsDrivingUrl({ latitude, longitude } = {}) {
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+      !Number.isFinite(longitude) || Math.abs(longitude) > 180) return null;
+
+  const destination = encodeURIComponent(`${latitude},${longitude}`);
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving&dir_action=navigate`;
+}
+
+export function checkRangeSufficiency({ estimatedRangeKm, destinationDistanceKm, rangeMode }) {
+  const isElectric = rangeMode === 'ev';
   if (!Number.isFinite(destinationDistanceKm) || destinationDistanceKm <= 0) {
     return {
       checked: false,
@@ -11,7 +20,9 @@ export function checkRangeSufficiency({ estimatedRangeKm, destinationDistanceKm 
     return {
       checked: false,
       sufficient: false,
-      warningMessage: 'Estimated driving range is currently unavailable. Verify fuel level before starting.',
+      warningMessage: isElectric
+        ? 'Estimated EV range is unavailable. Check the battery charge before starting.'
+        : 'Estimated driving range is currently unavailable. Verify fuel level before starting.',
     };
   }
 
@@ -20,7 +31,7 @@ export function checkRangeSufficiency({ estimatedRangeKm, destinationDistanceKm 
     return {
       checked: true,
       sufficient: false,
-      warningMessage: `Your destination is ${Math.round(destinationDistanceKm)} km away, but your estimated remaining range is ${Math.round(estimatedRangeKm)} km. Refuelling is recommended.`,
+      warningMessage: `Your destination is ${Math.round(destinationDistanceKm)} km away, but your estimated remaining range is ${Math.round(estimatedRangeKm)} km. ${isElectric ? 'Charging' : 'Refuelling'} is recommended.`,
     };
   }
 
@@ -29,7 +40,7 @@ export function checkRangeSufficiency({ estimatedRangeKm, destinationDistanceKm 
       checked: true,
       sufficient: true,
       lowReserveMargin: true,
-      warningMessage: `Tight fuel reserve: destination is ${Math.round(destinationDistanceKm)} km and estimated range is ${Math.round(estimatedRangeKm)} km.`,
+      warningMessage: `Tight ${isElectric ? 'battery' : 'fuel'} reserve: destination is ${Math.round(destinationDistanceKm)} km and estimated range is ${Math.round(estimatedRangeKm)} km.`,
     };
   }
 

@@ -106,6 +106,7 @@ export function HomeScreen({ navigation }) {
             fuelPercent={telemetry?.fuelLevel}
             fuelStatus={derived.fuelStatus}
             estimatedRangeKm={derived.rangeInfo.estimatedRangeKm}
+            rangeMode={derived.rangeInfo.rangeMode}
             remainingLiters={derived.rangeInfo.remainingFuelLiters}
             tankCapacity={settings?.vehicleProfile?.tankCapacity || 50}
           />

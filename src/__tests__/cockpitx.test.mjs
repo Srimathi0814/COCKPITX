@@ -14,11 +14,30 @@ import {
   evaluateTelemetryConditions,
 } from '../utils/alertManager.js';
 import { validateThresholdSettings, DefaultThresholds, DefaultVehicleProfile } from '../constants/Thresholds.js';
-import { checkRangeSufficiency } from '../services/JourneyService.js';
+import { checkRangeSufficiency, getGoogleMapsDrivingUrl } from '../services/JourneyService.js';
 import SimulationService, { SimulationScenarios } from '../services/SimulationService.js';
 import { deriveVehicleMetrics, createEmptyTelemetry } from '../services/VehicleDataService.js';
 import { DataSourceStatus } from '../constants/BLEConfig.js';
 import { decodeDashboardTelemetry } from '../utils/dashboardTelemetry.js';
+
+test('dashboard range selection switches between fuel and EV estimates', () => {
+  const fuel = deriveVehicleMetrics(decodeDashboardTelemetry('@60,780,3600,4')).rangeInfo;
+  const electric = deriveVehicleMetrics(decodeDashboardTelemetry('@60,780,3600,6')).rangeInfo;
+  assert.ok(fuel.estimatedRangeKm > electric.estimatedRangeKm);
+  assert.equal(electric.rangeMode, 'ev');
+  assert.equal(electric.batteryChargePercent, 50);
+  assert.equal(electric.estimatedRangeKm, 200);
+});
+
+test('fuel-station directions target the station coordinates in driving mode', () => {
+  const url = new URL(getGoogleMapsDrivingUrl({ latitude: 11.01, longitude: 76.95 }));
+  assert.equal(url.pathname, '/maps/dir/');
+  assert.equal(url.searchParams.get('destination'), '11.01,76.95');
+  assert.equal(url.searchParams.get('travelmode'), 'driving');
+  assert.equal(url.searchParams.get('dir_action'), 'navigate');
+  assert.equal(url.searchParams.has('origin'), false);
+  assert.equal(getGoogleMapsDrivingUrl({ latitude: 100, longitude: 76.95 }), null);
+});
 
 test('dashboard BLE frames preserve pack voltage and reject invalid samples', () => {
   const packet = decodeDashboardTelemetry('@200,1000,4200,7');

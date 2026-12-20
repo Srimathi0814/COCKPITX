@@ -30,7 +30,7 @@ import {
 import Colors, { Radii, Shadows, Spacing } from '../constants/Colors';
 import { useCockpit } from '../context/CockpitContext';
 import LocationService from '../services/LocationService';
-import { formatETA, formatTurnDistance } from '../services/JourneyService';
+import { formatETA, formatTurnDistance, getGoogleMapsDrivingUrl } from '../services/JourneyService';
 import NavigationMap from '../components/NavigationMap';
 
 const EMPTY_ROUTE = [];
@@ -167,6 +167,18 @@ export function NavigateScreen({ route }) {
     setStationsModalOpen((prev) => !prev);
     if (!stationsModalOpen) {
       loadNearbyFuelStations();
+    }
+  };
+
+  const openStationDirections = async (station) => {
+    const url = getGoogleMapsDrivingUrl(station);
+    if (!url) return;
+    try {
+      await Linking.openURL(url);
+      setStationsModalOpen(false);
+    } catch {
+      setRouteError('Could not open Google Maps for this station.');
+      setStationsModalOpen(false);
     }
   };
 
@@ -313,27 +325,38 @@ export function NavigateScreen({ route }) {
             <Text style={styles.drawerEmpty}>No fuel stations found within 6 km.</Text>
           ) : (
             <FlatList
-              data={nearbyStations.slice(0, 5)}
+              data={nearbyStations}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
-                <TouchableOpacity
-                  onPress={() => {
-                    setStationsModalOpen(false);
-                    handleSelectDestination(item);
-                  }}
-                  style={styles.stationRow}
-                >
-                  <Fuel size={16} color={Colors.accentOrange} />
-                  <View style={styles.stationInfo}>
-                    <Text style={styles.stationName} numberOfLines={1}>
-                      {item.name}
-                    </Text>
-                    <Text style={styles.stationAddr} numberOfLines={1}>
-                      {item.address}
-                    </Text>
-                  </View>
-                  <Text style={styles.stationDist}>{item.distanceKm} km</Text>
-                </TouchableOpacity>
+                <View style={styles.stationRow}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={`Preview route to ${item.name}`}
+                    onPress={() => {
+                      setStationsModalOpen(false);
+                      handleSelectDestination(item);
+                    }}
+                    style={styles.stationPreview}
+                  >
+                    <Fuel size={16} color={Colors.accentOrange} />
+                    <View style={styles.stationInfo}>
+                      <Text style={styles.stationName} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      <Text style={styles.stationAddr} numberOfLines={1}>
+                        {item.address}
+                      </Text>
+                    </View>
+                    <Text style={styles.stationDist}>{item.distanceKm} km away</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="link"
+                    accessibilityLabel={`Driving directions to ${item.name} in Google Maps`}
+                    onPress={() => openStationDirections(item)}
+                  >
+                    <Text style={styles.stationDirections}>Directions</Text>
+                  </TouchableOpacity>
+                </View>
               )}
             />
           )}
@@ -342,6 +365,14 @@ export function NavigateScreen({ route }) {
 
       {/* Bottom Glass Navigation Card */}
       <View style={styles.bottomCard}>
+        {selectedDest?.id?.startsWith('osm-fuel-') && (
+          <TouchableOpacity
+            accessibilityRole="link"
+            onPress={() => openStationDirections(selectedDest)}
+          >
+            <Text style={styles.stationDirections}>Drive with Google Maps</Text>
+          </TouchableOpacity>
+        )}
         {/* Next Turn / Route Summary */}
         {activeNavigation ? (
           <TouchableOpacity activeOpacity={0.85} onPress={advanceNavigationStep} style={styles.turnRow}>
@@ -625,6 +656,18 @@ const styles = StyleSheet.create({
   stationAddr: {
     color: Colors.secondaryText,
     fontSize: 11,
+  },
+  stationPreview: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stationDirections: {
+    color: Colors.navBlue,
+    fontWeight: '700',
+    paddingVertical: 10,
+    paddingHorizontal: 4,
   },
   stationDist: {
     color: Colors.accentOrange,

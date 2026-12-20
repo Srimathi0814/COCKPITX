@@ -5,6 +5,7 @@ import Colors, { Radii, Spacing } from '../constants/Colors';
 import { formatConsumption } from '../utils/rangeCalculator';
 
 export function RangeCard({ rangeInfo, fuelPercent }) {
+  const isElectric = rangeInfo?.rangeMode === 'ev';
   return (
     <View style={styles.card}>
       <View style={styles.row}>
@@ -14,12 +15,14 @@ export function RangeCard({ rangeInfo, fuelPercent }) {
             <Text style={styles.label}>Avg Consumption</Text>
           </View>
           <Text style={styles.value}>
-            {rangeInfo?.consumptionUsedLPer100Km
+            {isElectric
+              ? `${rangeInfo.consumptionUsedKWhPer100Km.toFixed(1)} kWh/100 km`
+              : rangeInfo?.consumptionUsedLPer100Km
               ? formatConsumption(rangeInfo.consumptionUsedLPer100Km)
               : '-- L/100 km'}
           </Text>
           <Text style={styles.sub}>
-            {rangeInfo?.usedFallbackBaseline ? 'Baseline configured' : 'Trip average'}
+            {isElectric ? 'Demo pack estimate' : rangeInfo?.usedFallbackBaseline ? 'Baseline configured' : 'Trip average'}
           </Text>
         </View>
 
@@ -28,13 +31,15 @@ export function RangeCard({ rangeInfo, fuelPercent }) {
         <View style={styles.col}>
           <View style={styles.labelRow}>
             <Route size={15} color={Colors.successGreen} />
-            <Text style={styles.label}>Range Prediction</Text>
+            <Text style={styles.label}>{isElectric ? 'EV Range' : 'Range Prediction'}</Text>
           </View>
           <Text style={styles.value}>
             {rangeInfo?.estimatedRangeKm !== null ? `${rangeInfo.estimatedRangeKm} km` : '-- km'}
           </Text>
           <Text style={styles.sub}>
-            {Number.isFinite(fuelPercent) ? `${Math.round(fuelPercent)}% fuel (Est.)` : 'No fuel reading'}
+            {isElectric
+              ? (rangeInfo.batteryChargePercent === null ? 'No pack reading' : `${rangeInfo.batteryChargePercent}% charge (Est.)`)
+              : (Number.isFinite(fuelPercent) ? `${Math.round(fuelPercent)}% fuel (Est.)` : 'No fuel reading')}
           </Text>
         </View>
       </View>

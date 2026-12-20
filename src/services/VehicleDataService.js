@@ -46,6 +46,20 @@ export function deriveVehicleMetrics(telemetry, settings = DefaultSettings) {
     fallbackConsumptionLPer100Km: profile.baselineConsumptionLPer100Km,
   });
 
+  if (telemetry?.batteryPack && telemetry.evMode) {
+    // Match the ESP32 dashboard's 60 kWh demo pack and speed-based consumption model.
+    const speedDelta = Math.max(0, (telemetry.speed ?? 0) - 60);
+    const consumption = 15 * (1 + 0.00030 * speedDelta ** 2);
+    const charge = Number.isFinite(batteryVoltage)
+      ? Math.min(1, Math.max(0, (batteryVoltage - 300) / 120))
+      : null;
+    rangeInfo.rangeMode = 'ev';
+    rangeInfo.batteryChargePercent = charge === null ? null : Math.round(charge * 100);
+    rangeInfo.consumptionUsedKWhPer100Km = consumption;
+    rangeInfo.estimatedRangeKm = charge === null ? null : Math.round(60 * charge * 100 / consumption);
+    rangeInfo.formulaNote = 'EV range uses the ESP32 demo battery and speed model.';
+  }
+
   let fuelStatus = 'unavailable';
   if (Number.isFinite(fuelLevel)) {
     if (fuelLevel <= thresholds.criticalFuelPercent) {
