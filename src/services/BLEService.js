@@ -588,7 +588,8 @@ class BLEServiceImpl {
       return { ok: false, error: 'No ESP32 device connected.' };
     }
     try {
-      const encoded = encodeUtf8ToBase64(JSON.stringify(commandObj));
+      const payload = typeof commandObj === 'string' ? commandObj : JSON.stringify(commandObj);
+      const encoded = encodeUtf8ToBase64(payload);
       await this.connectedDevice.writeCharacteristicWithResponseForService(
         BLEConfig.SERVICE_UUID,
         BLEConfig.CHARACTERISTICS.COMMAND_WRITE,

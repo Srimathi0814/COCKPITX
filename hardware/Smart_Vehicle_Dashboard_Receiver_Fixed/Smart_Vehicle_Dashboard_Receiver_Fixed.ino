@@ -508,6 +508,51 @@ void drawSettingsTelemetry() {
       : "FUEL STATUS: NORMAL", 240, 226, 2);
 }
 
+// Bluetooth callbacks update this buffer. Only the main loop draws to the TFT.
+portMUX_TYPE navigationMux = portMUX_INITIALIZER_UNLOCKED;
+char navigationFrame[21] = {};
+char displayedNavigationFrame[21] = {};
+unsigned long navigationUpdatedAt = 0;
+constexpr unsigned long NAVIGATION_TIMEOUT_MS = 12000;
+
+void drawNavigation(bool force) {
+  char frame[21] = {};
+  portENTER_CRITICAL(&navigationMux);
+  const unsigned long now = millis();
+  if (now - navigationUpdatedAt < NAVIGATION_TIMEOUT_MS) {
+    memcpy(frame, navigationFrame, sizeof(frame));
+  }
+  portEXIT_CRITICAL(&navigationMux);
+
+  if (!force && strcmp(frame, displayedNavigationFrame) == 0) return;
+  memcpy(displayedNavigationFrame, frame, sizeof(frame));
+  tft.fillRect(0, 90, 480, 165, BG);
+  tft.setTextColor(WHITE, BG);
+  if (!frame[0]) {
+    tft.drawCentreString("Start a route in COCKPITX", 240, 150, 4);
+    return;
+  }
+
+  const char* instruction = "CONTINUE";
+  switch (frame[1]) {
+    case 'L': instruction = "TURN LEFT"; break;
+    case 'R': instruction = "TURN RIGHT"; break;
+    case 'U': instruction = "MAKE A U-TURN"; break;
+    case 'A': instruction = "DESTINATION AHEAD"; break;
+  }
+  tft.drawCentreString(instruction, 240, 108, 4);
+  if (frame[1] != 'A') {
+    char meters[6] = {};
+    memcpy(meters, frame + 2, 5);
+    const unsigned long distance = strtoul(meters, nullptr, 10);
+    const String distanceLabel = distance >= 1000
+        ? String(distance / 1000.0f, 1) + " km"
+        : String(distance) + " m";
+    tft.drawCentreString("STEP: " + distanceLabel, 240, 151, 4);
+  }
+  tft.drawCentreString(frame + 7, 240, 207, 4);
+}
+
 // ---------------- MENU PAGES ----------------
 void openMenuPage(int option) {
   option = constrain(option, 0, 3);
@@ -523,9 +568,7 @@ void openMenuPage(int option) {
       return;
 
     case 1:
-      tft.drawCentreString("MAP / NAVIGATION", 240, 130, 4);
-      tft.drawCentreString("GPS NOT CONNECTED", 240, 180, 2);
-      tft.drawCentreString("RANGE: " + String(rangeKm) + " KM", 240, 210, 2);
+      drawNavigation(true);
       break;
 
     case 2:
@@ -544,10 +587,39 @@ void openMenuPage(int option) {
 
 const char* TELEMETRY_SERVICE = "0000A000-0000-1000-8000-00805F9B34FB";
 const char* TELEMETRY_NOTIFY = "0000A001-0000-1000-8000-00805F9B34FB";
+const char* NAVIGATION_WRITE = "0000A005-0000-1000-8000-00805F9B34FB";
 BLECharacteristic* telemetryNotify = nullptr;
+
+class DashboardNavigationCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic* characteristic) override {
+    const auto value = characteristic->getValue();
+    const size_t length = value.length();
+    const char* data = value.c_str();
+    const bool clear = length == 2 && data[0] == 'N' && data[1] == '0';
+    if (!clear) {
+      if (length < 7 || length > 20 || data[0] != 'N' ||
+          data[1] == '\0' || !strchr("ALRSU", data[1])) return;
+      for (size_t i = 2; i < 7; i++) {
+        if (data[i] < '0' || data[i] > '9') return;
+      }
+      for (size_t i = 7; i < length; i++) {
+        if (data[i] < ' ' || data[i] > '~') return;
+      }
+    }
+
+    portENTER_CRITICAL(&navigationMux);
+    memset(navigationFrame, 0, sizeof(navigationFrame));
+    if (!clear) memcpy(navigationFrame, data, length);
+    navigationUpdatedAt = millis();
+    portEXIT_CRITICAL(&navigationMux);
+  }
+};
 
 class DashboardBleCallbacks : public BLEServerCallbacks {
   void onDisconnect(BLEServer* server) override {
+    portENTER_CRITICAL(&navigationMux);
+    navigationFrame[0] = '\0';
+    portEXIT_CRITICAL(&navigationMux);
     server->getAdvertising()->start();
   }
 };
@@ -560,6 +632,9 @@ void startTelemetryBle() {
   telemetryNotify = service->createCharacteristic(
       TELEMETRY_NOTIFY, BLECharacteristic::PROPERTY_NOTIFY);
   telemetryNotify->addDescriptor(new BLE2902());
+  BLECharacteristic* navigationWrite = service->createCharacteristic(
+      NAVIGATION_WRITE, BLECharacteristic::PROPERTY_WRITE);
+  navigationWrite->setCallbacks(new DashboardNavigationCallbacks());
   service->start();
 
   BLEAdvertising* advertising = server->getAdvertising();
@@ -727,6 +802,8 @@ void loop() {
     drawGauge(105, 170, 78, 200, speedDisplayValue, CYAN, false, "KM/H");
     drawGauge(375, 170, 78, 10, rpmDisplayValue, PURPLE, true, "x1000 RPM");
   }
+
+  if (menuOpened && selectedMenu == 1) drawNavigation(false);
 
   // Refresh live values on the SETTINGS page without stopping monitoring.
   if (menuOpened && selectedMenu == 3 &&

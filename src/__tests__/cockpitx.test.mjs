@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
 
 import {
@@ -14,11 +15,27 @@ import {
   evaluateTelemetryConditions,
 } from '../utils/alertManager.js';
 import { validateThresholdSettings, DefaultThresholds, DefaultVehicleProfile } from '../constants/Thresholds.js';
-import { checkRangeSufficiency, getGoogleMapsDrivingUrl } from '../services/JourneyService.js';
+import { checkRangeSufficiency, encodeDashboardNavigation, getGoogleMapsDrivingUrl } from '../services/JourneyService.js';
 import SimulationService, { SimulationScenarios } from '../services/SimulationService.js';
 import { deriveVehicleMetrics, createEmptyTelemetry } from '../services/VehicleDataService.js';
 import { DataSourceStatus } from '../constants/BLEConfig.js';
 import { decodeDashboardTelemetry } from '../utils/dashboardTelemetry.js';
+
+test('dashboard navigation fits a BLE write and clears when the route stops', () => {
+  const navigation = {
+    destination: { name: 'Fuel Station' },
+    currentStepIndex: 0,
+    steps: [
+      { modifier: 'slight left', distanceMeters: 152, roadName: 'Rue de Montréal Central' },
+      { maneuverType: 'arrive', modifier: 'right', distanceMeters: 0 },
+    ],
+  };
+  const turn = encodeDashboardNavigation(navigation);
+  assert.equal(turn, 'NL00152Rue de Montre');
+  assert.equal(Buffer.byteLength(turn), 20);
+  assert.equal(encodeDashboardNavigation({ ...navigation, currentStepIndex: 1 }), 'NA00000Fuel Station');
+  assert.equal(encodeDashboardNavigation(null), 'N0');
+});
 
 test('dashboard range selection switches between fuel and EV estimates', () => {
   const fuel = deriveVehicleMetrics(decodeDashboardTelemetry('@60,780,3600,4')).rangeInfo;

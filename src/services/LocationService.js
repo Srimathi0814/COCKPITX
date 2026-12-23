@@ -196,6 +196,7 @@ export const LocationService = {
           roadName: step.name || 'Current Road',
           distanceMeters: Math.round(step.distance || 0),
           durationSec: Math.round(step.duration || 0),
+          maneuverType,
           modifier,
         };
       });

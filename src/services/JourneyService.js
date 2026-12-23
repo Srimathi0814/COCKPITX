@@ -1,3 +1,20 @@
+export function encodeDashboardNavigation(navigation) {
+  const step = navigation?.steps?.[navigation.currentStepIndex];
+  if (!step) return 'N0';
+
+  const code = step.maneuverType === 'arrive' ? 'A'
+    : step.modifier === 'uturn' ? 'U'
+    : step.modifier?.endsWith('left') ? 'L'
+    : step.modifier?.endsWith('right') ? 'R'
+    : 'S';
+  const distance = Number.isFinite(step.distanceMeters)
+    ? Math.min(99999, Math.max(0, Math.round(step.distanceMeters)))
+    : 0;
+  const label = (code === 'A' ? navigation.destination?.name : step.roadName)
+    ?.normalize('NFKD').replace(/[^ -~]/g, '').trim().slice(0, 13) || '';
+  return `N${code}${String(distance).padStart(5, '0')}${label}`;
+}
+
 export function getGoogleMapsDrivingUrl({ latitude, longitude } = {}) {
   if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
       !Number.isFinite(longitude) || Math.abs(longitude) > 180) return null;
@@ -66,6 +83,7 @@ export function formatETA(isoString) {
 }
 
 export default {
+  encodeDashboardNavigation,
   checkRangeSufficiency,
   formatTurnDistance,
   formatETA,

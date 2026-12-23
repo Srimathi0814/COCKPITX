@@ -52,6 +52,23 @@ export function CockpitProvider({ children }) {
   const [offlineJourneyMode, setOfflineJourneyMode] = useState(false);
   const [savedJourneys, setSavedJourneys] = useState([]);
   const [activeNavigation, setActiveNavigation] = useState(null);
+  const dashboardNavigationFrame = JourneyService.encodeDashboardNavigation(activeNavigation);
+
+  useEffect(() => {
+    if (!connectedDevice) return;
+
+    let timer;
+    let cancelled = false;
+    const send = async () => {
+      await BLEService.sendCommand(dashboardNavigationFrame);
+      if (!cancelled && dashboardNavigationFrame !== 'N0') timer = setTimeout(send, 4000);
+    };
+    send();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [connectedDevice, dashboardNavigationFrame]);
 
   // SOS Full-Screen state
   const [sosState, setSosState] = useState({
